@@ -1,3 +1,4 @@
+import TeamActivity from './team-activity';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import {
   Settings,
@@ -76,6 +77,7 @@ export default async function ActivityPage() {
       <h1 className="text-lg lg:text-2xl font-medium text-gray-900 mb-6">
         Activity Log
       </h1>
+      <TeamActivity />
       <Card>
         <CardHeader>
           <CardTitle>Recent Activity</CardTitle>

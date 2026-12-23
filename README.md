@@ -1,119 +1,43 @@
-# Next.js SaaS Starter
+# Next.js SaaS Starter with team analytics
 
-This is a starter template for building a SaaS application using **Next.js** with support for authentication, Stripe integration for payments, and a dashboard for logged-in users.
+An owner signs in and sees the team's activity by action. A member sees their personal activity only. The totals come from the starter's PostgreSQL activity log, including the sign-in you just performed.
 
-**Demo: [https://next-saas-start.vercel.app/](https://next-saas-start.vercel.app/)**
+![Activity for a team owner](analytics/team-1440.png)
 
-## Features
+This is a **FlashBoard-maintained integration** with [nextjs/saas-starter at 6e33e58](https://github.com/nextjs/saas-starter/tree/6e33e58b1e553a41fe22e6b941a7229a002de361). The upstream project has no affiliation with this example. The original MIT license and history are preserved. The example uses Next.js 16, React 19, the upstream password sign-in and Drizzle membership tables, and the [FlashBoard TypeScript client](https://www.npmjs.com/package/@flash_board/client).
 
-- Marketing landing page (`/`) with animated Terminal element
-- Pricing page (`/pricing`) which connects to Stripe Checkout
-- Dashboard pages with CRUD operations on users/teams
-- Basic RBAC with Owner and Member roles
-- Subscription management with Stripe Customer Portal
-- Email/password authentication with JWTs stored to cookies
-- Global middleware to protect logged-in routes
-- Local middleware to protect Server Actions or validate Zod schemas
-- Activity logging system for any user events
+## Run on your laptop
 
-## Tech Stack
+Use Node.js 24, pnpm 11.29.1 and Docker Compose v2. Start in a fresh checkout without environment files. Installation uses npm and GHCR. You do not need a Stripe account, an agent subscription or a database account.
 
-- **Framework**: [Next.js](https://nextjs.org/)
-- **Database**: [Postgres](https://www.postgresql.org/)
-- **ORM**: [Drizzle](https://orm.drizzle.team/)
-- **Payments**: [Stripe](https://stripe.com/)
-- **UI Library**: [shadcn/ui](https://ui.shadcn.com/)
-
-## Getting Started
-
-```bash
-git clone https://github.com/nextjs/saas-starter
-cd saas-starter
-pnpm install
+```sh
+git clone -b flashboard-activity --single-branch https://github.com/NexusFox88/saas-starter.git activity-demo
+cd activity-demo
+pnpm install --frozen-lockfile --ignore-scripts
+pnpm exec playwright install chromium
+pnpm analytics:test
+pnpm analytics:start
 ```
 
-## Running Locally
+Open the printed loopback address. Sign in with a fixture account and the local password `sample-only`. Go to **Dashboard → Activity** at `/dashboard/activity`. Use a fresh browser context for each login. Each new sign-in creates another event.
 
-[Install](https://docs.stripe.com/stripe-cli) and log in to your Stripe account:
+| First login on a fresh database | Role | Expected team data |
+| --- | --- | --- |
+| ada@example.invalid | Acme owner | 4 events including two account updates |
+| ben@example.invalid | Beta owner | 2 events, no account updates |
+| cam@example.invalid | Acme member | No team summary, HTTP 403 |
 
-```bash
-stripe login
-```
+**Show table** reuses the same response. The automated test also downgrades Ada after sign-in. A fresh request is denied and the chart disappears on reload. Press Ctrl+C to remove this run's containers and volumes. If interrupted by a hard kill, use `node analytics/run.mjs --cleanup PROJECT` with the printed project ID.
 
-Use the included setup script to create your `.env` file:
+## Follow the data
 
-```bash
-pnpm db:setup
-```
+1. [Setup](analytics/run.mjs) builds the Next.js app, starts a disposable PostgreSQL 17 instance and the published FlashBoard service, applies the starter's original migration and seeds local accounts. Billing, registration, invitations and account edits are outside the fixture. The application database role can read the login tables and append activity.
+2. [Provisioning](analytics/provision.mjs) registers only team_id and action. The reporting login cannot read user IDs, email addresses, IP addresses or password hashes. The Next.js process receives a connection-scoped issuer with embed permissions.
+3. [The route](app/api/team-activity/route.ts) reads the signed login cookie, requires exactly one current owner membership and rejects query parameters. It creates a constrained viewer, runs the saved chart, and revokes access in a finally block. No BI token is sent to the browser.
+4. [The chart](app/%28dashboard%29/dashboard/activity/team-activity.tsx) receives only action names and counts. [The browser test](analytics/verify.mjs) signs in through the real forms and compares those totals to SQL.
 
-Run the database migrations and seed the database with a default user and team:
+This fixture runs on loopback with synthetic records. Its issuer expires after one hour. Restart for a new run. Before deploying a real integration, replace fixture accounts, configure secrets and HTTPS, implement access-change notifications for already displayed data, and review the membership policy for your app. This example rechecks permissions on requests, focus and reload.
 
-```bash
-pnpm db:migrate
-pnpm db:seed
-```
+[How to query governed metrics](https://nexusfox88.github.io/FlashBoard/headless-embedded-analytics/) · [How viewer revocation works](https://nexusfox88.github.io/FlashBoard/multi-tenant-analytics/) · [FlashBoard license for the fixture](analytics/LICENSE)
 
-This will create the following user and team:
-
-- User: `test@test.com`
-- Password: `admin123`
-
-You can also create new users through the `/sign-up` route.
-
-Finally, run the Next.js development server:
-
-```bash
-pnpm dev
-```
-
-Open [http://localhost:3000](http://localhost:3000) in your browser to see the app in action.
-
-You can listen for Stripe webhooks locally through their CLI to handle subscription change events:
-
-```bash
-stripe listen --forward-to localhost:3000/api/stripe/webhook
-```
-
-## Testing Payments
-
-To test Stripe payments, use the following test card details:
-
-- Card Number: `4242 4242 4242 4242`
-- Expiration: Any future date
-- CVC: Any 3-digit number
-
-## Going to Production
-
-When you're ready to deploy your SaaS application to production, follow these steps:
-
-### Set up a production Stripe webhook
-
-1. Go to the Stripe Dashboard and create a new webhook for your production environment.
-2. Set the endpoint URL to your production API route (e.g., `https://yourdomain.com/api/stripe/webhook`).
-3. Select the events you want to listen for (e.g., `checkout.session.completed`, `customer.subscription.updated`).
-
-### Deploy to Vercel
-
-1. Push your code to a GitHub repository.
-2. Connect your repository to [Vercel](https://vercel.com/) and deploy it.
-3. Follow the Vercel deployment process, which will guide you through setting up your project.
-
-### Add environment variables
-
-In your Vercel project settings (or during deployment), add all the necessary environment variables. Make sure to update the values for the production environment, including:
-
-1. `BASE_URL`: Set this to your production domain.
-2. `STRIPE_SECRET_KEY`: Use your Stripe secret key for the production environment.
-3. `STRIPE_WEBHOOK_SECRET`: Use the webhook secret from the production webhook you created in step 1.
-4. `POSTGRES_URL`: Set this to your production database URL.
-5. `AUTH_SECRET`: Set this to a random string. `openssl rand -base64 32` will generate one.
-
-## Other Templates
-
-While this template is intentionally minimal and to be used as a learning resource, there are other paid versions in the community which are more full-featured:
-
-- https://achromatic.dev
-- https://shipfa.st
-- https://makerkit.dev
-- https://zerotoshipped.com
-- https://turbostarter.dev
+[Original starter documentation](UPSTREAM.md)
